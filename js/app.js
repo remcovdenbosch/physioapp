@@ -84,6 +84,28 @@ function migrate() {
     delete d.log; delete d.planned;
     markDirty('day:' + k);
   }
+  addMissingExercises();
+}
+
+// Exercises added to the programme after the first install: insert them once, after the exercise they follow.
+// An exercise the user deleted stays deleted (its record is kept with deleted: true).
+const ADDED_EXERCISES = [{ id: 'm-knee-drops', after: 'm-knee-chest' }];
+function addMissingExercises() {
+  let changed = false;
+  const base = programme(todayKey());
+  for (const { id, after } of ADDED_EXERCISES) {
+    if (exById(id)) continue;
+    const e = base.find(x => x.id === id);
+    const prev = exById(after);
+    if (!e || !listById(e.listId)) continue;
+    const sorted = [...S.exercises].sort((a, b) => a.order - b.order);
+    const i = prev ? sorted.indexOf(prev) + 1 : sorted.length;
+    sorted.splice(i, 0, e);
+    sorted.forEach((x, n) => { x.order = n; });
+    S.exercises = sorted;
+    changed = true;
+  }
+  if (changed) markDirty('exercises');
 }
 
 /* ---------- domain logic ---------- */
@@ -221,6 +243,48 @@ function openSheet(html, { full = false } = {}) {
   root.hidden = false;
   requestAnimationFrame(() => root.classList.add('open'));
 }
+// Swipe down to close: drag the sheet when its content is scrolled to the top (or from the grab bar).
+function initSheetSwipe() {
+  const root = $('#sheet');
+  let drag = null;
+  root.addEventListener('touchstart', e => {
+    const panel = e.target.closest('.panel');
+    if (!panel || e.touches.length !== 1 || !root.classList.contains('open')) return;
+    const fromGrab = e.target.classList.contains('grab') || e.touches[0].clientY - panel.getBoundingClientRect().top < 40;
+    if (panel.scrollTop > 0 && !fromGrab) return;
+    drag = { panel, fromGrab, y0: e.touches[0].clientY, t0: Date.now(), dy: 0, active: false };
+  }, { passive: true });
+  root.addEventListener('touchmove', e => {
+    if (!drag) return;
+    const dy = e.touches[0].clientY - drag.y0;
+    if (!drag.active) {
+      if (dy < -4 || (drag.panel.scrollTop > 0 && dy > 0 && !drag.fromGrab)) { drag = null; return; }
+      if (dy < 8) return;
+      drag.active = true;
+      drag.panel.style.transition = 'none';
+    }
+    e.preventDefault();
+    drag.dy = Math.max(0, dy);
+    drag.panel.style.transform = `translateY(${drag.dy}px)`;
+  }, { passive: false });
+  const end = () => {
+    if (!drag) return;
+    const { panel, dy, t0, active } = drag;
+    drag = null;
+    if (!active) return;
+    panel.style.transition = '';
+    const fast = dy > 40 && dy / Math.max(1, Date.now() - t0) > 0.5;
+    if (dy > Math.min(140, panel.offsetHeight * 0.25) || fast) {
+      panel.style.transform = '';
+      closeSheet();
+    } else {
+      panel.style.transform = '';
+    }
+  };
+  root.addEventListener('touchend', end);
+  root.addEventListener('touchcancel', end);
+}
+
 function closeSheet(result) {
   const root = $('#sheet');
   root.classList.remove('open');
@@ -1369,6 +1433,7 @@ function applyTheme() {
 applyTheme();
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
 
+initSheetSwipe();
 showLock();
 
 // Show whether the browser promised to keep our storage

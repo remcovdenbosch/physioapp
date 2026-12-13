@@ -45,6 +45,19 @@ const PROGRAMME = [
     harder: 'Pull the knee slightly towards the opposite shoulder to reach deeper into the buttock.',
   }),
   ex({
+    id: 'm-knee-drops', name: 'Seated knee drops', listId: 'mobility', anim: 'seated-knee-drops',
+    perSide: true, goal: { sets: 1, reps: 10 },
+    summary: 'Rotation for the hips and lower back, sitting on the floor. A bit like knee rocks, but upright.',
+    steps: [
+      'Sit on the floor with your feet flat on the ground and your knees bent and apart.',
+      'Lean back a little and put your hands on the floor behind you.',
+      'Let both knees drop slowly to one side, towards the floor, as far as is comfortable.',
+      'Bring them back up through the middle and drop them to the other side. Do 10 to each side.',
+    ],
+    easier: 'Make the movement smaller, or sit against a wall or sofa for support.',
+    harder: 'Go slower and hold 3 seconds at each side, or lift your hands and sit upright without support.',
+  }),
+  ex({
     id: 'm-cat-cow', name: 'Cat–cow with pelvic tilt', listId: 'mobility', anim: 'cat-cow',
     goal: { sets: 1, reps: 20 },
     summary: 'Moves the spine through flexion and extension, led by tilting the pelvis.',
