@@ -1,6 +1,8 @@
 // Encrypted on-device storage.
 // Every record is encrypted with AES-GCM using a key derived from the PIN (PBKDF2-SHA256).
-// The key only lives in memory while the app is unlocked.
+// The derived key is remembered on this device as a non-extractable CryptoKey, so the app opens
+// without asking for the PIN. The PIN itself is never stored; it is needed again only for
+// encrypted backups, or if the device loses the remembered key.
 
 const DB_NAME = 'physio';
 const DB_VERSION = 1;
@@ -87,8 +89,27 @@ export async function createPin(pin) {
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const k = await deriveKey(pin, salt);
   const check = await encryptWith(k, CHECK_TEXT);
-  await tx('meta', 'readwrite', s => s.put({ salt: b64(salt), iterations: ITERATIONS, check, len: pin.length }, 'lock'));
+  await tx('meta', 'readwrite', s => {
+    s.put({ salt: b64(salt), iterations: ITERATIONS, check, len: pin.length }, 'lock');
+    rememberKey(s, k);
+  });
   key = k;
+}
+
+// Store the key in the meta store. A browser that cannot store it keeps asking for the PIN.
+function rememberKey(meta, k) {
+  try { meta.put(k, 'device'); } catch (e) { console.warn('Key not remembered', e); meta.delete('device'); }
+}
+
+// Open with the remembered key. Returns false if there is none or it doesn't fit the data.
+export async function openRemembered() {
+  try {
+    const lock = await tx('meta', 'readonly', s => reqP(s.get('lock')));
+    const k = await tx('meta', 'readonly', s => reqP(s.get('device')));
+    if (!lock || !k || await decryptWith(k, lock.check) !== CHECK_TEXT) return false;
+    key = k;
+    return true;
+  } catch { return false; }
 }
 
 export async function unlock(pin) {
@@ -100,10 +121,10 @@ export async function unlock(pin) {
     if (v !== CHECK_TEXT) return false;
   } catch { return false; }
   key = k;
+  await tx('meta', 'readwrite', s => rememberKey(s, k)).catch(e => console.warn('Key not remembered', e));
   return true;
 }
 
-export function lock() { key = null; }
 export function isUnlocked() { return !!key; }
 
 export async function loadAll() {
@@ -153,6 +174,7 @@ export async function changePin(newPin, allData) {
     kv.clear();
     for (const [n, b] of boxes) kv.put(b, n);
     t.objectStore('meta').put({ salt: b64(salt), iterations: ITERATIONS, check, len: newPin.length }, 'lock');
+    rememberKey(t.objectStore('meta'), k);
     t.oncomplete = resolve;
     t.onerror = () => reject(t.error);
   });
