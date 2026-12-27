@@ -3,7 +3,7 @@ import { ANIMATIONS, figureSVG, placeholderSVG } from './figures.js';
 import { DEFAULT_LISTS, DEFAULT_PAIN, programme } from './seed.js';
 import { lineChart, barChart, heatmap } from './charts.js';
 
-const APP_VERSION = '1.1.1';
+const APP_VERSION = '1.2.0';
 
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
@@ -62,7 +62,7 @@ async function loadState() {
     const t = todayKey();
     S.lists = DEFAULT_LISTS.map(l => ({ ...l, schedule: { ...l.schedule, start: t } }));
     S.pain = DEFAULT_PAIN; S.exercises = programme(t);
-    S.settings = { autolock: 60, created: t };
+    S.settings = { created: t };
     await store.putMany([['lists', S.lists], ['pain', S.pain], ['exercises', S.exercises], ['settings', S.settings]]);
   }
   migrate();
@@ -306,7 +306,7 @@ function promptSheet(title, body, { value = '', type = 'text', ok = 'OK', placeh
   return new Promise(r => { sheetResolve = r; });
 }
 
-/* ---------- lock screen ---------- */
+/* ---------- PIN screen (first setup, or when the key isn't remembered yet) ---------- */
 const lockUI = { mode: 'unlock', pin: '', first: '', len: 0, busy: false, msg: '' };
 
 async function showLock() {
@@ -323,8 +323,8 @@ function renderLock() {
   const L = lockUI;
   const title = { unlock: 'Enter your PIN', setup: 'Choose a PIN', confirm: 'Repeat your PIN' }[L.mode];
   const sub = L.msg || {
-    unlock: '',
-    setup: '4 to 6 digits. It locks the app and encrypts your data on this phone.',
+    unlock: 'After this, the app opens directly on this phone. Keep your PIN for encrypted backups.',
+    setup: '4 to 6 digits. It encrypts your data. You only need it again for encrypted backups.',
     confirm: 'Enter the same PIN again.',
   }[L.mode];
   const dots = L.mode === 'unlock' && L.len ? L.len : Math.max(4, L.pin.length);
@@ -416,15 +416,6 @@ async function forgotPin() {
   if ((typed || '').trim().toUpperCase() !== 'ERASE') return;
   await store.wipe();
   localStorage.removeItem('pin-fails'); localStorage.removeItem('lockout-until');
-  showLock();
-}
-
-async function lockNow() {
-  await flush();
-  store.lock();
-  S = null;
-  closeSheet();
-  $('#view').innerHTML = '';
   showLock();
 }
 
@@ -1033,12 +1024,9 @@ function viewSettings() {
     <p class="muted small">Automatic follows your iPhone's light or dark setting.</p>
   </section>
   <section class="card"><div class="card-head"><h2>Security</h2></div>
-    <div class="li"><span>Lock after leaving the app</span>
-      <select class="input inline-select" data-input="autolock">
-        ${[[0, 'Immediately'], [60, 'After 1 minute'], [300, 'After 5 minutes'], [900, 'After 15 minutes']].map(([v, l]) => `<option value="${v}" ${Number(S.settings.autolock ?? 60) === v ? 'selected' : ''}>${l}</option>`).join('')}
-      </select></div>
-    <div class="row-btns"><button class="btn ghost" data-act="change-pin">Change PIN</button><button class="btn ghost" data-act="lock">Lock now</button></div>
-    <p class="muted small">All data is encrypted on this phone with a key made from your PIN (AES-256). The app's files online contain no personal data.</p>
+    <p class="muted small">The app opens without a PIN, so your iPhone's own lock protects it. All data is stored encrypted on this phone (AES-256), and the app's files online contain no personal data.</p>
+    <p class="muted small">You need your PIN for encrypted backups. Forgotten it? Set a new one here. Older backups still need the PIN they were made with.</p>
+    <div class="row-btns"><button class="btn ghost" data-act="change-pin">Set new PIN</button></div>
   </section>
   <section class="card"><div class="card-head"><h2>Danger zone</h2></div>
     <button class="btn ghost wide danger-text" data-act="erase">Erase all data on this phone</button></section>
@@ -1195,7 +1183,6 @@ const actions = {
   'print': () => { document.body.classList.add('printing'); window.print(); setTimeout(() => document.body.classList.remove('printing'), 500); },
   'export': () => exportBackup(),
   'import': () => $('#importFile').click(),
-  'lock': () => lockNow(),
   'change-pin': () => changePin(),
   'erase': async () => {
     const ok = await confirmSheet('Erase all data?', 'This deletes all exercises, logs, pain scores and your PIN from this phone. Make a backup first if you want to keep anything.', 'Erase', true);
@@ -1250,7 +1237,7 @@ async function exportBackup() {
     const pin = await promptSheet('Confirm your PIN', 'The backup is encrypted with it. You need this PIN to restore it.', { type: 'password', ok: 'Encrypt' });
     if (!pin) return;
     // verify it is the current PIN so the backup is never locked with a typo
-    if (!(await store.unlock(pin))) return toast('Wrong PIN');
+    if (!(await store.unlock(pin))) return toast('Wrong PIN. You can set a new one under Security.');
     file = await store.encryptBackup(pin, { app: 'physio', version: 1, exported: new Date().toISOString(), data });
   } else {
     file = { format: 'physio-backup', version: 1, encrypted: false, exported: new Date().toISOString(), data };
@@ -1292,9 +1279,6 @@ async function importBackup(file) {
 }
 
 async function changePin() {
-  const cur = await promptSheet('Current PIN', '', { type: 'password', ok: 'Next' });
-  if (!cur) return;
-  if (!(await store.unlock(cur))) return toast('Wrong PIN');
   const a = await promptSheet('New PIN', '4 to 6 digits.', { type: 'password', ok: 'Next' });
   if (!a) return;
   if (!/^\d{4,6}$/.test(a)) return toast('Use 4 to 6 digits');
@@ -1340,7 +1324,6 @@ document.addEventListener('change', e => {
     syncEditForm();
     if (t.name === 'anim') t.closest('.anim-pick').querySelector('.anim-preview').innerHTML = t.value ? figureSVG(t.value) : placeholderSVG();
   }
-  if (t.dataset.input === 'autolock') { S.settings.autolock = Number(t.value); markDirty('settings'); }
   if (t.id === 'importFile' && t.files[0]) { importBackup(t.files[0]); t.value = ''; }
 });
 
@@ -1398,14 +1381,13 @@ document.addEventListener('pointermove', chartTip);
 document.addEventListener('pointerdown', chartTip);
 document.addEventListener('pointerleave', () => document.querySelectorAll('.chart .tip').forEach(t => t.hidden = true));
 
-// Auto-lock when the app goes to the background
+// Save when the app goes to the background
 let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { hiddenAt = Date.now(); flush(); return; }
   if (!S) return;
-  const limit = Number(S.settings.autolock ?? 60) * 1000;
-  if (hiddenAt && Date.now() - hiddenAt >= limit) lockNow();
-  else if (ui.tab === 'today' && ui.date !== todayKey() && hiddenAt && dkey(new Date(hiddenAt)) !== todayKey()) { ui.date = todayKey(); render(); }
+  // Back on a new day: move on to today
+  if (ui.date !== todayKey() && hiddenAt && dkey(new Date(hiddenAt)) !== todayKey()) { ui.date = todayKey(); render(); }
 });
 window.addEventListener('pagehide', flush);
 
@@ -1434,7 +1416,8 @@ applyTheme();
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
 
 initSheetSwipe();
-showLock();
+if (await store.openRemembered()) await afterUnlock();
+else await showLock();
 
 // Show whether the browser promised to keep our storage
 setInterval(async () => {

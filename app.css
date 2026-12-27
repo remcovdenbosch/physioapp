@@ -229,7 +229,6 @@ textarea.input { resize: vertical; }
 .anim-preview { background: var(--card-2); border-radius: 14px; }
 .opt { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border-radius: 12px; background: var(--card-2); margin: 8px 0; }
 .opt input { margin-top: 4px; accent-color: var(--accent); }
-.inline-select { width: auto; padding: 8px 10px; }
 
 /* ---------- segmented ---------- */
 .seg { display: flex; background: var(--card-2); border-radius: 12px; padding: 3px; gap: 2px; margin-bottom: 6px; overflow-x: auto; }

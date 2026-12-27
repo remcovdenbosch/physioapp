@@ -4,9 +4,9 @@ Private physiotherapy tracker that installs on an iPhone home screen. Plain HTML
 
 ## Privacy
 - All personal data (exercises, logs, pain scores, notes) is stored only on the device, in IndexedDB.
-- Every record is encrypted with AES-256-GCM. The key comes from the PIN (PBKDF2-SHA256, 600,000 rounds) and is only kept in memory while the app is unlocked.
+- Every record is encrypted with AES-256-GCM. The key comes from the PIN (PBKDF2-SHA256, 600,000 rounds) and is remembered on the device as a non-extractable key, so the app opens without asking for the PIN. The phone's own lock is what keeps others out.
 - These hosted files contain no personal data. Backups are files the user saves (encrypted with the PIN, or readable JSON).
-- A forgotten PIN cannot be recovered: erase and restore a backup.
+- The PIN is needed for encrypted backups. A forgotten PIN can be replaced in Settings while the app opens normally, but older encrypted backups still need the PIN they were made with.
 
 ## Hosting on GitHub Pages
 1. Put these files in the root of a GitHub repository.
