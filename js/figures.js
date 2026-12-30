@@ -239,6 +239,13 @@ export const ANIMATIONS = {
       pose(quad, { k1: [76, 94], f1: [44, 103], k2: [76, 84], f2: [46, 92] }),
     ],
   },
+  'clamshell-band': {
+    label: 'Clamshell on side, top knee opening against band', dur: 4, band: true,
+    poses: [
+      P({ h: [37, 88], n: [52, 92], p: [100, 92], e1: [68, 82], w1: [76, 102], e2: [36, 101], w2: [18, 102], k1: [121, 66], f1: [145, 98], k2: [123, 101], f2: [146, 102] }),
+      P({ h: [37, 88], n: [52, 92], p: [100, 92], e1: [68, 82], w1: [76, 102], e2: [36, 101], w2: [18, 102], k1: [123, 94], f1: [145, 98], k2: [123, 101], f2: [146, 102] }),
+    ],
+  },
   'side-plank-thread': {
     label: 'Side plank, weight reaching up and under', dur: 5, weight: true,
     poses: [
@@ -283,6 +290,7 @@ export function figureSVG(id, { size = '', still = false } = {}) {
     ${seg('spine', p => pts(p.p, p.m, p.n))}
     ${seg('limb', p => pts(p.p, p.k1, p.f1))}
     ${seg('limb', p => pts(p.n, p.e1, p.w1))}
+    ${a.band ? seg('band', p => pts(lerp(p.p, p.k1, 0.8), lerp(p.p, p.k2, 0.8))) : ''}
     ${circle('head', 8, p => p.h)}
     ${a.weight ? circle('weight', 5, p => p.w1) : ''}
   </svg>`;

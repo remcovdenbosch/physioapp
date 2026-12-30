@@ -3,7 +3,7 @@ import { ANIMATIONS, figureSVG, placeholderSVG } from './figures.js';
 import { DEFAULT_LISTS, DEFAULT_PAIN, programme } from './seed.js';
 import { lineChart, barChart, heatmap } from './charts.js';
 
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.3.0';
 
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
@@ -85,11 +85,31 @@ function migrate() {
     markDirty('day:' + k);
   }
   addMissingExercises();
+  moveHipExercises();
+}
+
+// 1.3: the two 90/90 exercises move to right after the seated knee drops. Runs once, so a later
+// change of order in the app is kept.
+function moveHipExercises() {
+  if (S.settings.moved9090) return;
+  S.settings.moved9090 = true;
+  markDirty('settings');
+  const prev = exById('m-knee-drops');
+  const moving = ['m-9090-lean', 'm-9090-ankle'].map(exById).filter(e => e && e.listId === prev?.listId);
+  if (!moving.length) return;
+  const sorted = [...S.exercises].sort((a, b) => a.order - b.order).filter(e => !moving.includes(e));
+  sorted.splice(sorted.indexOf(prev) + 1, 0, ...moving);
+  sorted.forEach((x, n) => { x.order = n; });
+  S.exercises = sorted;
+  markDirty('exercises');
 }
 
 // Exercises added to the programme after the first install: insert them once, after the exercise they follow.
 // An exercise the user deleted stays deleted (its record is kept with deleted: true).
-const ADDED_EXERCISES = [{ id: 'm-knee-drops', after: 'm-knee-chest' }];
+const ADDED_EXERCISES = [
+  { id: 'm-knee-drops', after: 'm-knee-chest' },
+  { id: 's-clamshell', after: 's-bear-band' },
+];
 function addMissingExercises() {
   let changed = false;
   const base = programme(todayKey());
@@ -114,6 +134,8 @@ const exById = id => S.exercises.find(e => e.id === id);
 const listById = id => S.lists.find(l => l.id === id);
 const listsSorted = () => [...S.lists].sort((a, b) => a.order - b.order);
 const listEx = lid => liveEx().filter(e => e.listId === lid);
+// The series as it applies to day k: without exercises that were added to the app after that day.
+const listExOn = (lid, k) => listEx(lid).filter(e => !(e.createdAt > k && e.createdAt > (S.settings.created || '')));
 const painSorted = () => S.pain.filter(p => !p.deleted).sort((a, b) => a.order - b.order);
 
 function scheduledOn(list, k) {
@@ -157,10 +179,11 @@ function touchDay(k) {
   markDirty('day:' + k);
 }
 
-// Fraction of a round that is done (0..1)
-function sessionFrac(s) {
+// Fraction of a round on day k that is done (0..1). An exercise that was added to the series after
+// that day doesn't count, so rounds finished earlier stay complete.
+function sessionFrac(s, k) {
   const ids = Object.keys(s.log || {}).filter(id => exById(id));
-  const listIds = listEx(s.listId).map(e => e.id);
+  const listIds = listExOn(s.listId, k).map(e => e.id);
   const total = new Set([...listIds, ...ids]).size || 1;
   const done = ids.filter(id => s.log[id]?.done).length;
   return Math.min(1, done / total);
@@ -173,14 +196,14 @@ function dayStats(k) {
   const lids = new Set([...Object.keys(planOn(k)), ...sessions.map(s => s.listId)]);
   for (const lid of lids) {
     const want = wantedRounds(k, lid);
-    const fr = sessions.filter(s => s.listId === lid).map(sessionFrac).sort((a, b) => b - a);
+    const fr = sessions.filter(s => s.listId === lid).map(s => sessionFrac(s, k)).sort((a, b) => b - a);
     planned += want;
     fr.forEach((f, i) => {
       if (i < want) done += f; else if (f > 0) extra++;
       if (f >= 1) full++;
     });
   }
-  return { planned, done, full, extra, any: sessions.some(s => sessionFrac(s) > 0) };
+  return { planned, done, full, extra, any: sessions.some(s => sessionFrac(s, k) > 0) };
 }
 
 function goalText(ex) {
@@ -524,7 +547,7 @@ function viewToday() {
 }
 
 function sessionCard(l, s, i, n, k) {
-  const exs = listEx(l.id);
+  const exs = listExOn(l.id, k);
   // also show exercises logged in this round that were later removed from the series
   const extraIds = Object.keys(s.log || {}).filter(id => exById(id) && !exs.some(e => e.id === id));
   const items = [...exs, ...extraIds.map(exById)];
@@ -835,8 +858,8 @@ function computeSummary(keys) {
       if (!want && !sess.length) continue;
       const r = perList[l.id] ??= { planned: 0, full: 0, started: 0 };
       r.planned += want;
-      r.full += sess.filter(s => sessionFrac(s) >= 1).length;
-      r.started += sess.filter(s => sessionFrac(s) > 0).length;
+      r.full += sess.filter(s => sessionFrac(s, k) >= 1).length;
+      r.started += sess.filter(s => sessionFrac(s, k) > 0).length;
     }
     for (const s of S.days[k]?.sessions || []) {
       for (const [id, e] of Object.entries(s.log || {})) {
@@ -1079,7 +1102,7 @@ const actions = {
   },
   'all-done': el => {
     const s = sessionFor(el.dataset.sid);
-    for (const ex of listEx(s.listId)) { const e = s.log[ex.id] ||= { done: false, sets: [] }; if (!e.sets?.length) e.sets = goalSets(ex); e.done = true; }
+    for (const ex of listExOn(s.listId, ui.date)) { const e = s.log[ex.id] ||= { done: false, sets: [] }; if (!e.sets?.length) e.sets = goalSets(ex); e.done = true; }
     touchDay(ui.date); render();
   },
   'set-step': el => {
