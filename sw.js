@@ -1,5 +1,5 @@
 // Offline support: cache the app shell. Bump VERSION when files change.
-const VERSION = 'physio-v1.2.0';
+const VERSION = 'physio-v1.3.0';
 const FILES = [
   './', 'index.html', 'app.css', 'manifest.webmanifest',
   'js/app.js', 'js/store.js', 'js/figures.js', 'js/seed.js', 'js/charts.js',
